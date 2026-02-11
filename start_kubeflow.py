@@ -158,6 +158,8 @@ def build_node_image(ip):
     run_ssh_cmd(ip, f"mkdir -p {REMOTE_BUILD_DIR}")
     scp_file(ip, DOCKERFILE, f"{REMOTE_BUILD_DIR}/Dockerfile")
     scp_file(ip, RUN_SCRIPT, f"{REMOTE_BUILD_DIR}/run_node.sh")
+    scp_file(ip, "pyproject.toml", f"{REMOTE_BUILD_DIR}/pyproject.toml") # Added
+    scp_file(ip, "uv.lock", f"{REMOTE_BUILD_DIR}/uv.lock")             # Added
     
     print(f"[{ip}] Building Docker image (this may take a while)...")
     res = run_ssh_cmd(ip, f"cd {REMOTE_BUILD_DIR} && docker build -t {DOCKER_IMAGE} .", stream_output=True)
@@ -177,6 +179,17 @@ def configure_nvidia_k3s(ip, sudo_pass):
     # We add --set-as-default so K3s/Kubernetes uses it for all pods (including Device Plugin)
     cmd_config = f"echo '{sudo_pass}' | sudo -S nvidia-ctk runtime configure --runtime=docker --set-as-default"
     run_ssh_cmd(ip, cmd_config, stream_output=True)
+
+    # 2. Restart Docker to apply changes
+    print(f"[{ip}] Restarting Docker...")
+    cmd_restart_docker = f"echo '{sudo_pass}' | sudo -S systemctl restart docker"
+    run_ssh_cmd(ip, cmd_restart_docker, stream_output=True)
+
+    # 3. Restart K3s to reconnect to Docker
+    print(f"[{ip}] Restarting K3s service...")
+    # Using 'k3s 2>/dev/null || k3s-agent' to handle both head (k3s) and worker (k3s-agent) nodes
+    cmd_restart_k3s = f"echo '{sudo_pass}' | sudo -S systemctl restart k3s 2>/dev/null || echo '{sudo_pass}' | sudo -S systemctl restart k3s-agent"
+    run_ssh_cmd(ip, cmd_restart_k3s, stream_output=True)
 
     # 2. Restart Docker to apply changes
     print(f"[{ip}] Restarting Docker...")
